@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>你是 LANA DEL REY 哪一首歌？</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Serif SC', serif;
+            background-color: #e8e4db;
+            color: #2c3e50;
+            overflow-x: hidden;
+            margin: 0;
+            min-height: 100vh;
+        }
+
+        /* 胶片噪点滤镜 */
+        .film-grain {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0.25;
+            mix-blend-mode: overlay;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+
+        .fade-enter { opacity: 0; transform: translateY(10px); }
+        .fade-enter-active { opacity: 1; transform: translateY(0); transition: opacity 0.6s ease, transform 0.6s ease; }
+        .fade-exit { opacity: 1; }
+        .fade-exit-active { opacity: 0; transition: opacity 0.4s ease; }
+
+        .option-btn {
+            transition: all 0.3s ease;
+        }
+        .option-btn:hover {
+            background-color: rgba(44, 62, 80, 0.05);
+            border-color: #2c3e50;
+            transform: translateX(5px);
+        }
+
+        /* 海报专用样式 */
+        #poster-container {
+            background-color: #f4f0e6;
+            background-image: radial-gradient(circle at center, rgba(255,255,255,0.8) 0%, rgba(244,240,230,1) 100%);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center antialiased relative">
+
+    <div class="film-grain"></div>
+    <canvas id="particleCanvas"></canvas>
+
+    <div id="start-screen" class="z-10 text-center px-6 absolute w-full max-w-3xl transition-opacity duration-700">
+        <h1 class="text-4xl md:text-5xl tracking-widest mb-6 font-bold">你是 LANA DEL REY<br><span class="text-2xl mt-4 block font-normal">哪一首歌？</span></h1>
+        <p class="italic text-lg mb-12 text-[#596275]">“选择你的遗言，这就是你人生的全部。”</p>
+        <button onclick="startQuiz()" class="px-10 py-3 border border-[#2c3e50] rounded-full hover:bg-[#2c3e50] hover:text-[#f4f0e6] transition-all duration-500 tracking-widest">
+            开始
+        </button>
+    </div>
+
+    <div id="quiz-screen" class="z-10 w-full max-w-2xl px-6 hidden absolute transition-opacity duration-700">
+        <div class="w-full h-[3px] bg-[#d1ccc0] mb-10 rounded-full overflow-hidden">
+            <div id="progress-bar" class="h-full bg-[#2c3e50] transition-all duration-500 ease-out" style="width: 0%"></div>
+        </div>
+        
+        <div class="flex justify-between items-center mb-8">
+            <span id="question-counter" class="text-xs tracking-widest opacity-60 uppercase">Vol. 1 / 30</span>
+            <button id="prev-btn" onclick="goPrevious()" class="text-xs tracking-widest opacity-60 hover:opacity-100 transition-opacity hidden uppercase">上一题</button>
+        </div>
+
+        <h2 id="question-text" class="text-xl md:text-2xl mb-10 leading-relaxed font-medium min-h-[4rem]">题目加载中...</h2>
+        
+        <div id="options-container" class="space-y-4">
+            </div>
+    </div>
+
+    <div id="result-screen" class="z-10 w-full flex flex-col items-center px-6 hidden absolute transition-opacity duration-700">
+        <div id="poster-container" class="p-10 md:p-14 max-w-md w-full shadow-2xl relative border-[0.5rem] border-white backdrop-blur-sm">
+            <div class="absolute top-3 left-3 right-3 bottom-3 border border-[#2c3e50]/20 pointer-events-none"></div>
+            <h3 class="text-xs tracking-[0.3em] text-center mb-4 opacity-50 uppercase">Your Soul is</h3>
+            <h1 id="result-title" class="text-3xl md:text-4xl text-center mb-8 font-bold italic tracking-wider">Song Title</h1>
+            <div class="w-12 h-[1px] bg-[#2c3e50] mx-auto mb-8"></div>
+            <p id="result-lyric" class="text-lg text-center leading-loose mb-10 italic">“Lyric”</p>
+            <p class="text-[10px] text-center opacity-40 uppercase tracking-[0.2em] mt-12">Lana Del Rey Cinematic Universe</p>
+        </div>
+        
+        <div class="mt-12 flex flex-col sm:flex-row gap-4">
+            <button onclick="generatePoster()" id="share-btn" class="px-8 py-3 bg-[#2c3e50] text-[#f4f0e6] rounded-full hover:bg-[#1a252f] transition-all duration-300 shadow-lg tracking-widest text-sm">
+                一键生成海报
+            </button>
+            <button onclick="location.reload()" class="px-8 py-3 border border-[#2c3e50] rounded-full hover:bg-[#2c3e50]/10 transition-all duration-300 tracking-widest text-sm">
+                重新测试
+            </button>
+        </div>
+    </div>
+
+<script>
+// --- 数据核心 ---
+const SONGS = [
+    { title: "Every Man Gets His Wish", lyric: "Every man gets his wish, Where is mine?", traits: { N: 4, G: 4, O: 1, R: 0, M: 1 } },
+    { title: "Fingertips", lyric: "Will I die or will I get to that ten year mark.", traits: { M: 5, N: 3, O: 1, R: 0, G: 1 } },
+    { title: "Art Deco", lyric: "You're so Art Deco.Cold and unsure.", traits: { G: 5, M: 3, N: 1, R: 0, O: 1 } },
+    { title: "Radio", lyric: "Now my life is sweet like cinnamon.", traits: { G: 4, R: 3, N: 1, O: 1, M: 1 } },
+    { title: "Pretty When You Cry", lyric: "All the pretty stars shine for you.", traits: { O: 5, M: 4, R: 0, N: 1, G: 0 } },
+    { title: "Yayo", lyric: "I wear your sparkle.you call me your mama.", traits: { O: 4, G: 3, M: 2, R: 1, N: 0 } },
+    { title: "Born To Die", lyric: "Don’t make me sad, don’t make me cry，Sometimes love is not enough and the road gets tough.", traits: { M: 4, O: 3, N: 2, R: 1, G: 0 } },
+    { title: "Dealer", lyric: "I don't wanna live", traits: { R: 5, O: 4, M: 1, N: 0, G: 0 } },
+    { title: "Shades of Cool", lyric: "My baby lives in shades of cool Cool heartand hands and aptitude", traits: { M: 4, G: 4, O: 2, N: 0, R: 0 } },
+    { title: "Chemtrails Over The Country Club", lyric: "It's beautiful, how this deep normality settles down over me", traits: { N: 5, R: 2, G: 2, M: 1, O: 0 } },
+    { title: "Heroin", lyric: "I'm flying to the moon again.Dreaming about marzipan.", traits: { M: 5, N: 4, O: 1, G: 0, R: 0 } },
+    { title: "A&W", lyric: "This is the experience of being an American whore.", traits: { R: 5, M: 3, O: 2, G: 0, N: 0 } },
+    { title: "Honeymoon", lyric: "There are violets in your eyes.", traits: { N: 4, G: 3, O: 3, M: 0, R: 0 } },
+    { title: "Off To The Races", lyric: "I'm your little scarlet starlet", traits: { O: 5, G: 4, R: 1, N: 0, M: 0 } },
+    { title: "Ultraviolence", lyric: "He hit me and it felt like a kiss", traits: { O: 5, M: 5, R: 0, N: 0, G: 0 } },
+    { title: "West Coast", lyric: "I can see my baby swinging.", traits: { R: 4, G: 3, N: 2, M: 1, O: 0 } },
+    { title: "Ride", lyric: "I'm tired of feeling like I'm fucking crazy.", traits: { R: 5, N: 3, M: 2, G: 0, O: 0 } },
+    { title: "Venice Bitch", lyric: "If you weren't mine,I'd be jealous if your love.", traits: { N: 5, M: 3, G: 1, R: 1, O: 0 } },
+    { title: "Living Legend", lyric: "What I never said, is you're my living legend.", traits: { M: 4, G: 4, N: 2, O: 0, R: 0 } },
+    { title: "Cherry", lyric: "Cause I love you so much, I fall to pieces.", traits: { O: 4, R: 3, M: 3, G: 0, N: 0 } }
+];
+
+const QUESTIONS = [
+    { text: "记忆对你来说是一座...", options: [ { text: "锁死旧日的鸟笼", traits: { N: 2, G: 1 } }, { text: "随时可能割伤自己的碎玻璃", traits: { M: 2, O: 1 } }, { text: "被亲手焚毁的废墟", traits: { R: 3 } }, { text: "一条永远无法掉头的单行道", traits: { N: 1, M: 1 } } ] },
+    { text: "深夜在空旷的高速公路上疾驰，你希望...", options: [ { text: "永远不要到达终点", traits: { R: 2, N: 1 } }, { text: "副驾驶坐着可以一起赴死的人", traits: { O: 3 } }, { text: "电台里放着80年代的爵士乐", traits: { G: 2, N: 1 } }, { text: "在悬崖边感受海风的咸涩", traits: { M: 2 } } ] },
+    { text: "当你站在某种禁忌的边缘，你会", options: [ { text: "义无反顾地纵身跃下", traits: { G: 2, O: 2 } }, { text: "在边缘跳舞享受肾上腺素", traits: { R: 2, G: 1 } }, { text: "反复权衡却最终选择沉沦", traits: { N: 3, M: 1 } }, { text: "看着别人跳下去", traits: { M: 2, O: 1 } } ] },
+    { text: "权力的本质是...", options: [ { text: "用钱财和冷漠操控一切", traits: { G: 3 } }, { text: "谁更不在乎，谁就赢了", traits: { R: 2 } }, { text: "是互相折磨的幻象", traits: { M: 2 } }, { text: "紧紧攥住那个你不想失去的人", traits: { O: 3 } } ] },
+    { text: "你最渴望的毁灭发生在哪里？", options: [ { text: "纸醉金迷的好莱坞山庄", traits: { G: 3, N: 1 } }, { text: "荒无人烟的沙漠公路", traits: { R: 3 } }, { text: "雷雨交加的布鲁克林破旧公寓", traits: { M: 2, O: 1 } }, { text: "被杂草吞噬的南方哥特庄园", traits: { N: 2, M: 1 } } ] },
+    { text: "如果要用一种气味形容你的灵魂：", options: [ { text: "隔夜的廉价威士忌与劣质烟草", traits: { R: 2, M: 1 } }, { text: "老电影院里陈旧天鹅绒的霉味", traits: { N: 3 } }, { text: "夏日暴雨后潮湿的泥土", traits: { M: 2 } }, { text: "浓烈得令人窒息的玫瑰香水", traits: { O: 2, G: 1 } } ] },
+    { text: "当你感到巨大的压力时，你的缓解方式是：", options: [ { text: "用某种成瘾性的快乐麻痹自我", traits: { N: 2, M: 1 } }, { text: "消失在没有人认识的角落", traits: { O: 3 } }, { text: "过度消耗体能直到精疲力竭", traits: { G: 3 } }, { text: "寻找逻辑分析压力的来源", traits: { R: 2 } } ] },
+    { text: "如果上帝此刻要审判你，你的第一反应是：", options: [ { text: "等待判决", traits: { R: 2, G: 1 } }, { text: "恳求他宽恕", traits: { O: 3 } }, { text: "我已经在人间服过刑了", traits: { M: 3 } }, { text: "只求能带着记忆离开", traits: { N: 2 } } ] },
+    { text: "关于谎言，你认为最迷人的一点是：", options: [ { text: "它让现实显得如电影般完美", traits: { G: 2, N: 1 } }, { text: "只要我足够痴迷，谎言就是真理", traits: { O: 3 } }, { text: "看着别人信以为真的模样", traits: { R: 2 } }, { text: "我们都需要靠它来麻痹痛觉", traits: { M: 2 } } ] },
+    { text: "你如何看待金钱与财富？", options: [ { text: "换取极致浪漫和自由的筹码", traits: { G: 2, R: 1 } }, { text: "能掩盖我灵魂溃烂的华丽外衣", traits: { G: 2, M: 1 } }, { text: "他拥有的东西，所以我也必须要", traits: { O: 2 } }, { text: "废纸，买不到我想要的", traits: { N: 3 } } ] },
+    { text: "什么样的黄昏最让你动容？", options: [ { text: "燃烧尽一切的血红色残阳", traits: { R: 2, O: 1 } }, { text: "褪色成旧相片般的橘色天空", traits: { N: 3 } }, { text: "霓虹灯刚刚亮起时的冰冷幽蓝色", traits: { M: 2, G: 1 } }, { text: "看着太阳落向海平面的时刻", traits: { O: 2 } } ] },
+    { text: "自由对你而言，更像是一种：", options: [ { text: "随时可以抛弃一切的决绝", traits: { R: 3 } }, { text: "没有归属的极致孤独", traits: { M: 3 } }, { text: "不再被任何人定义美丽的权力", traits: { G: 2 } }, { text: "囚笼", traits: { N: 2 } } ] },
+    { text: "如果你的生活是一部电影，它的基调是：", options: [ { text: "黑白胶片里的黑色电影（Film Noir）", traits: { N: 2, G: 1 } }, { text: "充斥着暴力与性爱的公路片", traits: { R: 2, O: 1 } }, { text: "节奏缓慢、令人绝望的欧洲文艺片", traits: { M: 3 } }, { text: "极尽奢华的好莱坞黄金时代传记", traits: { G: 3 } } ] },
+    { text: "你对“家”的感知更像是", options: [ { text: "华丽却冰冷的空房间", traits: { G: 2, R: 1 } }, { text: "一座藏在深海里的避风港", traits: { M: 2 } }, { text: "一种写在纸上但从未到达的构想", traits: { O: 3 } }, { text: "支撑我探索世界的锚点", traits: { R: 2, N: 1 } } ] },
+    { text: "在嘈杂的人群中，你通常：", options: [ { text: "戴上耳机，游离在时空之外", traits: { O: 3, M: 1 } }, { text: "观察每个人，像个过客", traits: { R: 2, G: 1 } }, { text: "努力参与但内心渴望消失", traits: { G: 2, N: 1 } }, { text: "享受这种烟火气的热闹", traits: { M: 2 } } ] },
+    { text: "公路旅行最吸引你的是：", options: [ { text: "不断后退的景色和永恒的流动", traits: { O: 2, N: 1 } }, { text: "可以随时停下来的权利", traits: { R: 2 } }, { text: "窗外吹过的带有自由气息的风", traits: { N: 2 } }, { text: "到达目的地的成就感", traits: { M: 2 } } ] },
+    { text: "哪种声音最能安抚你的神经？", options: [ { text: "远处隐隐约约的警笛声", traits: { R: 2, M: 1 } }, { text: "黑胶唱片转动时的底噪沙沙声", traits: { N: 3 } }, { text: "冰块在水晶杯里碰撞的声音", traits: { G: 3 } }, { text: "他在我耳边沉重的呼吸声", traits: { O: 3 } } ] },
+    { text: "当你听到“夏日”这个词，你联想到的是：", options: [ { text: "融化的冰淇淋与无休止的欲望", traits: { O: 2, G: 1 } }, { text: "短暂、绚烂且注定消逝的悲剧", traits: { M: 3 } }, { text: "离开故乡的敞篷跑车", traits: { R: 2, N: 1 } }, { text: "回不去的1969年", traits: { N: 3 } } ] },
+    { text: "孤独对你来说是：", options: [ { text: "一件穿习惯了的高定大衣", traits: { G: 2, M: 1 } }, { text: "一种让我保持清醒的药品", traits: { M: 2, R: 1 } }, { text: "只有当某人不在身边时才会发作的病", traits: { O: 3 } }, { text: "回忆过去时唯一的背景音", traits: { N: 2 } } ] },
+    { text: "对于“年轻”，你的看法是：", options: [ { text: "挥霍它，直到一滴不剩", traits: { R: 3 } }, { text: "那是我唯一真正拥有过的东西", traits: { N: 3 } }, { text: "是供人消遣的资本", traits: { G: 2, O: 1 } }, { text: "一种过于沉重、无法承受的狂热", traits: { M: 2 } } ] },
+    { text: "如果可以在以下场景中死去，你选择：", options: [ { text: "在拉斯维加斯的顶层套房里宿醉", traits: { G: 3, R: 1 } }, { text: "因为药物过量", traits: { O: 3, M: 1 } }, { text: "被淹没在太平洋冰冷的海水中", traits: { M: 3 } }, { text: "驾驶着白色野马冲下悬崖", traits: { R: 2, N: 1 } } ] },
+    { text: "你最害怕失去的是：", options: [ { text: "我的魅力和别人注视我的目光", traits: { G: 3 } }, { text: "对疼痛和悲伤的感知能力", traits: { M: 3 } }, { text: "金钱与物质生活", traits: { O: 3 } }, { text: "我仅剩的野性和自由", traits: { R: 3 } } ] },
+    { text: "在无人的街头游荡，你在寻找什么？", options: [ { text: "一家还开着的复古点唱机酒吧", traits: { N: 2, G: 1 } }, { text: "一个可以让我彻底迷失的借口", traits: { R: 2 } }, { text: "某人可能走过的痕迹", traits: { O: 2 } }, { text: "只是在等这长夜过去", traits: { M: 2 } } ] },
+    { text: "你对“救赎”的理解是：", options: [ { text: "根本不存在，我早就放弃了", traits: { M: 3 } }, { text: "一个眼神就足够救赎我", traits: { O: 3 } }, { text: "离开这里，去别处重新开始", traits: { R: 2 } }, { text: "活得像个传奇，被后人铭记", traits: { G: 2, N: 1 } } ] },
+    { text: "你衣橱里最重要的一件单品是：", options: [ { text: "一件沾染了烟味的皮夹克", traits: { R: 2, O: 1 } }, { text: "镶满水钻的复古丝绸睡衣", traits: { G: 3 } }, { text: "磨损的牛仔夹克", traits: { N: 2, O: 1 } }, { text: "一条用来掩盖泪痕的黑色蕾丝面纱", traits: { M: 2, G: 1 } } ] },
+    { text: "你更偏爱哪种物件的质感？", options: [ { text: "带有划痕的黑胶唱片", traits: { G: 3 } }, { text: "泛黄的真丝丝绸", traits: { R: 2, O: 1 } }, { text: "冷峻的金属与玻璃", traits: { N: 3 } }, { text: "温暖的木质手工制品", traits: { M: 2 } } ] },
+    { text: "面对别人的恭维，你内心的 OS 是：", options: [ { text: "又一个拙劣的表演者", traits: { R: 2 } }, { text: "虚伪是成年人的润滑剂", traits: { M: 2 } }, { text: "虽然知道是假的但很受用", traits: { O: 3 } }, { text: "真心感谢这份善意", traits: { N: 2, G: 1 } } ] },
+    { text: "在你的梦境里，经常出现：", options: [ { text: "一座华丽但空无一人的剧院", traits: { G: 2, N: 1 } }, { text: "深不见底、令人恐惧的黑色深渊", traits: { M: 3 } }, { text: "一条似乎永远也走不到尽头的高速公路", traits: { R: 2 } }, { text: "某件近在咫尺却无法触碰的物品", traits: { O: 3 } } ] },
+    { text: "你如何看待所谓的“大众流行”？", options: [ { text: "一场大规模的平庸化实验", traits: { M: 2, O: 1 } }, { text: "我可以消费它但绝不属于它", traits: { R: 3 } }, { text: "一种必要的社交货币", traits: { G: 3 } }, { text: "反映了时代的真实精神", traits: { N: 2 } } ] },
+    { text: "你最想逃离的是：", options: [ { text: "这个庸俗且重复的世界", traits: { G: 3, N: 1 } }, { text: "那个不够完美的自己", traits: { M: 3 } }, { text: "无法掌控的宿命感", traits: { O: 3 } }, { text: "其实我并不想逃离", traits: { R: 3 } } ] }
+];
+
+// --- 状态管理 ---
+let currentQuestionIndex = -1;
+let historyStates = [];
+let currentScores = { O: 0, N: 0, R: 0, G: 0, M: 0 };
+
+// --- DOM 元素 ---
+const startScreen = document.getElementById('start-screen');
+const quizScreen = document.getElementById('quiz-screen');
+const resultScreen = document.getElementById('result-screen');
+const questionCounter = document.getElementById('question-counter');
+const questionText = document.getElementById('question-text');
+const optionsContainer = document.getElementById('options-container');
+const progressBar = document.getElementById('progress-bar');
+const prevBtn = document.getElementById('prev-btn');
+
+// --- 交互逻辑 ---
+function switchScreen(hideEl, showEl) {
+    hideEl.style.opacity = '0';
+    setTimeout(() => {
+        hideEl.classList.add('hidden');
+        showEl.classList.remove('hidden');
+        // 强制重绘
+        void showEl.offsetWidth; 
+        showEl.style.opacity = '1';
+    }, 500);
+}
+
+function startQuiz() {
+    currentQuestionIndex = 0;
+    switchScreen(startScreen, quizScreen);
+    renderQuestion();
+}
+
+function renderQuestion() {
+    const q = QUESTIONS[currentQuestionIndex];
+    questionCounter.innerText = `Vol. ${currentQuestionIndex + 1} / ${QUESTIONS.length}`;
+    progressBar.style.width = `${((currentQuestionIndex + 1) / QUESTIONS.length) * 100}%`;
+    questionText.innerText = q.text;
+    
+    prevBtn.classList.toggle('hidden', currentQuestionIndex === 0);
+
+    optionsContainer.innerHTML = '';
+    q.options.forEach((opt, index) => {
+        const btn = document.createElement('button');
+        btn.className = 'w-full text-left px-6 py-4 border border-[#2c3e50]/30 rounded-lg text-lg option-btn';
+        btn.innerHTML = `<span class="opacity-80">${opt.text}</span>`;
+        btn.onclick = () => handleAnswer(opt.traits);
+        optionsContainer.appendChild(btn);
+    });
+}
+
+function handleAnswer(traits) {
+    // 保存历史记录用于上一题
+    historyStates.push({
+        index: currentQuestionIndex,
+        scores: { ...currentScores }
+    });
+
+    // 累加得分
+    for (let key in traits) {
+        currentScores[key] += traits[key];
+    }
+
+    if (currentQuestionIndex < QUESTIONS.length - 1) {
+        currentQuestionIndex++;
+        // 简单的切题动画
+        quizScreen.style.opacity = '0';
+        setTimeout(() => {
+            renderQuestion();
+            quizScreen.style.opacity = '1';
+        }, 300);
+    } else {
+        calculateResult();
+    }
+}
+
+function goPrevious() {
+    if (historyStates.length > 0) {
+        const lastState = historyStates.pop();
+        currentQuestionIndex = lastState.index;
+        currentScores = lastState.scores;
+        
+        quizScreen.style.opacity = '0';
+        setTimeout(() => {
+            renderQuestion();
+            quizScreen.style.opacity = '1';
+        }, 300);
+    }
+}
+
+function calculateResult() {
+    let bestMatch = null;
+    let minDistance = Infinity;
+
+    SONGS.forEach(song => {
+        let distance = 0;
+        for (let trait in currentScores) {
+            const diff = (currentScores[trait] || 0) - (song.traits[trait] || 0);
+            distance += diff * diff;
+        }
+        if (distance < minDistance) {
+            minDistance = distance;
+            bestMatch = song;
+        }
+    });
+
+    document.getElementById('result-title').innerText = bestMatch.title;
+    document.getElementById('result-lyric').innerText = `“${bestMatch.lyric}”`;
+    
+    switchScreen(quizScreen, resultScreen);
+}
+
+// 生成海报
+function generatePoster() {
+    const btn = document.getElementById('share-btn');
+    const originalText = btn.innerText;
+    btn.innerText = '正在生成胶片...';
+    
+    const poster = document.getElementById('poster-container');
+    html2canvas(poster, {
+        backgroundColor: '#e8e4db',
+        scale: 2,
+        logging: false
+    }).then(canvas => {
+        const image = canvas.toDataURL("image/jpeg", 0.9);
+        const link = document.createElement('a');
+        link.href = image;
+        link.download = `LDR_Result.jpg`;
+        link.click();
+        btn.innerText = originalText;
+    });
+}
+
+// --- 背景粒子动画 Canvas ---
+const canvas = document.getElementById('particleCanvas');
+const ctx = canvas.getContext('2d');
+let particles = [];
+let mouse = { x: null, y: null };
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+window.addEventListener('mousemove', (e) => {
+    mouse.x = e.x;
+    mouse.y = e.y;
+});
+
+class Particle {
+    constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.size = Math.random() * 150 + 100; // 边缘模糊的大粒子
+        this.speedX = (Math.random() - 0.5) * 0.4;
+        this.speedY = (Math.random() - 0.5) * 0.4;
+        // 奶白色、复古蓝、暖橙色
+        const colors = ['rgba(255, 250, 240, 0.5)', 'rgba(176, 196, 222, 0.3)', 'rgba(210, 180, 140, 0.25)'];
+        this.color = colors[Math.floor(Math.random() * colors.length)];
+        this.baseSize = this.size;
+        this.angle = Math.random() * Math.PI * 2;
+    }
+    update() {
+        this.x += this.speedX;
+        this.y += this.speedY;
+
+        // 呼吸感
+        this.angle += 0.01;
+        this.size = this.baseSize + Math.sin(this.angle) * 20;
+
+        if (this.x > canvas.width + this.size) this.x = -this.size;
+        if (this.x < -this.size) this.x = canvas.width + this.size;
+        if (this.y > canvas.height + this.size) this.y = -this.size;
+        if (this.y < -this.size) this.y = canvas.height + this.size;
+
+        if (mouse.x && mouse.y) {
+            let dx = mouse.x - this.x;
+            let dy = mouse.y - this.y;
+            let distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance < 200) {
+                this.x -= dx * 0.005;
+                this.y -= dy * 0.005;
+            }
+        }
+    }
+    draw() {
+        ctx.beginPath();
+        const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size);
+        gradient.addColorStop(0, this.color);
+        gradient.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gradient;
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+for (let i = 0; i < 4; i++) {
+    particles.push(new Particle());
+}
+
+function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach(p => {
+        p.update();
+        p.draw();
+    });
+    requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
